@@ -19,7 +19,82 @@ interface ModalProps {
 
 /** Стек открытых модалок: Escape и focus trap работают только для верхней. */
 const modalStack: symbol[] = [];
-let savedBodyOverflow: string | null = null;
+
+interface ScrollLockSnapshot {
+  scrollY: number;
+  htmlOverflow: string;
+  htmlOverscrollBehavior: string;
+  bodyOverflow: string;
+  bodyPosition: string;
+  bodyTop: string;
+  bodyLeft: string;
+  bodyRight: string;
+  bodyWidth: string;
+  bodyPaddingRight: string;
+}
+
+let scrollLock: ScrollLockSnapshot | null = null;
+
+/**
+ * Блокирует прокрутку документа на время открытой модалки.
+ * Только `body { overflow: hidden }` недостаточно: страница остаётся выше вьюпорта
+ * (например, календарь на 1440×900 — 983px), и при full-page рендере/на iOS
+ * под фиксированным оверлеем виден «хвост» страницы. Поэтому фиксируем body
+ * на текущей позиции прокрутки и скрываем overflow у html и body — высота
+ * документа становится равной вьюпорту, оверлей закрывает всё.
+ */
+function lockDocumentScroll(): void {
+  if (scrollLock) return;
+  const body = document.body;
+  const html = document.documentElement;
+  const scrollY = window.scrollY || window.pageYOffset || 0;
+  const scrollbarWidth = Math.max(0, window.innerWidth - html.clientWidth);
+
+  scrollLock = {
+    scrollY,
+    htmlOverflow: html.style.overflow,
+    htmlOverscrollBehavior: html.style.overscrollBehavior,
+    bodyOverflow: body.style.overflow,
+    bodyPosition: body.style.position,
+    bodyTop: body.style.top,
+    bodyLeft: body.style.left,
+    bodyRight: body.style.right,
+    bodyWidth: body.style.width,
+    bodyPaddingRight: body.style.paddingRight,
+  };
+
+  html.classList.add('modal-open');
+  html.style.overflow = 'hidden';
+  html.style.overscrollBehavior = 'none';
+  body.style.overflow = 'hidden';
+  body.style.position = 'fixed';
+  body.style.top = `-${scrollY}px`;
+  body.style.left = '0';
+  body.style.right = '0';
+  body.style.width = '100%';
+  // Компенсируем исчезнувший скроллбар, чтобы контент под модалкой не сдвигался
+  if (scrollbarWidth > 0) body.style.paddingRight = `${scrollbarWidth}px`;
+}
+
+function unlockDocumentScroll(): void {
+  if (!scrollLock) return;
+  const snapshot = scrollLock;
+  scrollLock = null;
+  const body = document.body;
+  const html = document.documentElement;
+
+  html.classList.remove('modal-open');
+  html.style.overflow = snapshot.htmlOverflow;
+  html.style.overscrollBehavior = snapshot.htmlOverscrollBehavior;
+  body.style.overflow = snapshot.bodyOverflow;
+  body.style.position = snapshot.bodyPosition;
+  body.style.top = snapshot.bodyTop;
+  body.style.left = snapshot.bodyLeft;
+  body.style.right = snapshot.bodyRight;
+  body.style.width = snapshot.bodyWidth;
+  body.style.paddingRight = snapshot.bodyPaddingRight;
+  window.scrollTo(0, snapshot.scrollY);
+}
 
 const FOCUSABLE_SELECTOR = [
   'a[href]',
@@ -55,10 +130,7 @@ export default function Modal({
     const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
     modalStack.push(id);
-    if (modalStack.length === 1) {
-      savedBodyOverflow = document.body.style.overflow;
-      document.body.style.overflow = 'hidden';
-    }
+    if (modalStack.length === 1) lockDocumentScroll();
 
     // Начальный фокус: первое поле ввода, иначе кнопка закрытия, иначе сама модалка
     if (dialog) {
@@ -117,10 +189,7 @@ export default function Modal({
       document.removeEventListener('keydown', onKeyDown);
       const index = modalStack.indexOf(id);
       if (index >= 0) modalStack.splice(index, 1);
-      if (modalStack.length === 0) {
-        document.body.style.overflow = savedBodyOverflow ?? '';
-        savedBodyOverflow = null;
-      }
+      if (modalStack.length === 0) unlockDocumentScroll();
       if (previouslyFocused && document.contains(previouslyFocused)) {
         previouslyFocused.focus({ preventScroll: true });
       }

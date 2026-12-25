@@ -372,6 +372,31 @@ test.describe('Повод — основные сценарии', () => {
     const details = anyaPage.getByRole('dialog');
     await expect(details.locator('.event-view__title')).toHaveText(eventName);
     await expect(details.locator('.event-view__desc')).toContainText('Собираемся в любимом кафе');
+
+    // Открытая модалка блокирует прокрутку документа: под оверлеем не остаётся «хвоста» страницы
+    const scrollLock = await anyaPage.evaluate(() => {
+      const overlay = document.querySelector('.modal-overlay')?.getBoundingClientRect();
+      return {
+        htmlScrollHeight: document.documentElement.scrollHeight,
+        viewportHeight: window.innerHeight,
+        bodyPosition: document.body.style.position,
+        htmlOverflow: document.documentElement.style.overflow,
+        rootOverflow: getComputedStyle(document.getElementById('root') as HTMLElement).overflow,
+        overlayCovers: Boolean(
+          overlay &&
+            overlay.top <= 0 &&
+            overlay.left <= 0 &&
+            overlay.bottom >= window.innerHeight &&
+            overlay.right >= window.innerWidth,
+        ),
+      };
+    });
+    expect(scrollLock.htmlScrollHeight).toBeLessThanOrEqual(scrollLock.viewportHeight + 1);
+    expect(scrollLock.bodyPosition).toBe('fixed');
+    expect(scrollLock.htmlOverflow).toBe('hidden');
+    expect(scrollLock.rootOverflow).toBe('hidden');
+    expect(scrollLock.overlayCovers).toBe(true);
+
     await details.getByRole('button', { name: 'Редактировать' }).click();
 
     const editForm = anyaPage.getByRole('dialog');
@@ -393,6 +418,16 @@ test.describe('Повод — основные сценарии', () => {
     await confirm.getByRole('button', { name: 'Удалить событие' }).click();
     await expect(anyaPage.getByText('Событие удалено')).toBeVisible();
     await expect(anyaPage.getByRole('dialog')).toHaveCount(0);
+    // После закрытия всех модалок блокировка прокрутки снята
+    await expect
+      .poll(() =>
+        anyaPage.evaluate(() => ({
+          modalOpen: document.documentElement.classList.contains('modal-open'),
+          bodyPosition: document.body.style.position,
+          htmlOverflow: document.documentElement.style.overflow,
+        })),
+      )
+      .toEqual({ modalOpen: false, bodyPosition: '', htmlOverflow: '' });
     await expect(anyaPage.locator('.day-event', { hasText: 'Большой ужин' })).toHaveCount(0);
 
     await anyaPage.context().close();

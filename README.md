@@ -3,16 +3,6 @@
 Веб-интерфейс «Повода» — общего календаря встреч с друзьями и чатами.
 Полностью переписанный и переосмысленный клиент старого CRA-приложения 2022 года.
 
-## Скриншоты
-
-| Светлая тема | Тёмная тема |
-| --- | --- |
-| ![Главная](docs/screenshots/home-light.png) | ![Главная — тёмная](docs/screenshots/home-dark.png) |
-| ![Календарь](docs/screenshots/calendar-light.png) | ![Календарь — тёмная](docs/screenshots/calendar-dark.png) |
-| ![Чат](docs/screenshots/chat-light.png) | ![Чат — тёмная](docs/screenshots/chat-dark.png) |
-
-Мобильная версия: [главная](docs/screenshots/mobile-home.png) · [календарь](docs/screenshots/mobile-calendar.png) · [чат](docs/screenshots/mobile-chat.png) · [вход](docs/screenshots/auth-dark.png)
-
 ## Стек
 
 - **Vite 6 + React 18 + TypeScript 5.9** — сборка и строгая типизация

@@ -149,6 +149,24 @@ test.describe('Повод — основные сценарии', () => {
     await expect(todayCell).toHaveClass(/is-selected/);
     await expect(page.locator('.day-panel__title')).toHaveText(todayPanelTitle);
     await expect(page.getByText('Ничего не запланировано')).toBeVisible();
+
+    // Каркас приложения: документ не выше вьюпорта (скроллится .app__main),
+    // сайдбар занимает всю высоту экрана — нет «хвоста» страницы под фиксированными элементами
+    const shell = await page.evaluate(() => {
+      const main = document.querySelector('.app__main') as HTMLElement | null;
+      const sidebar = document.querySelector('.sidebar') as HTMLElement | null;
+      return {
+        viewportHeight: window.innerHeight,
+        docScrollHeight: document.documentElement.scrollHeight,
+        mainOverflowY: main ? getComputedStyle(main).overflowY : '',
+        mainHeight: main ? main.clientHeight : 0,
+        sidebarHeight: sidebar ? Math.round(sidebar.getBoundingClientRect().height) : 0,
+      };
+    });
+    expect(shell.docScrollHeight).toBeLessThanOrEqual(shell.viewportHeight + 1);
+    expect(shell.mainOverflowY).toBe('auto');
+    expect(shell.mainHeight).toBe(shell.viewportHeight);
+    expect(shell.sidebarHeight).toBe(shell.viewportHeight);
   });
 
   test('друзья, заявки, личный чат и сообщения в реальном времени', async ({ browser, baseURL }) => {

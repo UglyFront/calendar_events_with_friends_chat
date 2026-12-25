@@ -280,8 +280,8 @@ function ChatConversation({ summary, userId }: { summary: ChatSummary; userId: n
   const status = useAppSelector((state) => state.chats.messagesStatus[summary.id]) ?? 'idle';
   const typingEntries = useAppSelector((state) => state.chats.typing[summary.id]);
   const events = useAppSelector((state) => state.events.items);
-  const bottomRef = useRef<HTMLDivElement>(null);
-  const didInitialScroll = useRef(false);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const stickToBottomRef = useRef(true);
   const composerRef = useRef<ChatComposerHandle>(null);
   const dragDepthRef = useRef(0);
   const [dragActive, setDragActive] = useState(false);
@@ -301,13 +301,67 @@ function ChatConversation({ summary, userId }: { summary: ChatSummary; userId: n
     (entry) => entry.userId !== userId && entry.at > Date.now() - TYPING_TTL,
   );
 
-  // Автопрокрутка вниз при новых сообщениях
+  const scrollChatToBottom = () => {
+    const el = bodyRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  };
+
+  const handleChatScroll = () => {
+    const el = bodyRef.current;
+    if (!el) return;
+    // Держимся низа, пока пользователь не отлистал вверх (запас 80px)
+    stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+  };
+
+  // Автопрокрутка вниз при открытии чата и новых сообщениях.
+  // Скроллим именно .chat-body (а не scrollIntoView, который задевает и .app__main).
   useEffect(() => {
-    const node = bottomRef.current;
-    if (!node) return;
-    node.scrollIntoView({ block: 'end', behavior: didInitialScroll.current ? 'smooth' : 'auto' });
-    didInitialScroll.current = true;
-  }, [messages.length]);
+    stickToBottomRef.current = true;
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => {
+      scrollChatToBottom();
+      raf2 = requestAnimationFrame(scrollChatToBottom);
+    });
+    return () => {
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
+    };
+    // summary.id и messages.length — триггеры нового чата/новых сообщений
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [summary.id, messages.length]);
+
+  // Если высота ленты изменилась (подгрузились шрифты, blob-вложения, картинки) —
+  // остаёмся внизу, пока пользователь сам не пролистал переписку вверх.
+  useEffect(() => {
+    const el = bodyRef.current;
+    if (!el) return undefined;
+    let raf = 0;
+    const stick = () => {
+      if (!stickToBottomRef.current) return;
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const node = bodyRef.current;
+        if (node && stickToBottomRef.current) node.scrollTop = node.scrollHeight;
+      });
+    };
+    const mutation = new MutationObserver(stick);
+    mutation.observe(el, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['src'],
+    });
+    const resize = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(stick) : null;
+    resize?.observe(el);
+    window.addEventListener('povod:chat-media-loaded', stick);
+    void document.fonts?.ready.then(stick).catch(() => undefined);
+    return () => {
+      cancelAnimationFrame(raf);
+      mutation.disconnect();
+      resize?.disconnect();
+      window.removeEventListener('povod:chat-media-loaded', stick);
+    };
+  }, [summary.id]);
 
   let subtitle = '';
   if (summary.type === 'friend' && friend) {
@@ -437,7 +491,7 @@ function ChatConversation({ summary, userId }: { summary: ChatSummary; userId: n
         )}
       </header>
 
-      <div className="chat-body" aria-live="polite">
+      <div className="chat-body" ref={bodyRef} onScroll={handleChatScroll} aria-live="polite">
         {status === 'loading' && messages.length === 0 ? (
           <div className="chat-state">
             <Spinner />
@@ -495,7 +549,7 @@ function ChatConversation({ summary, userId }: { summary: ChatSummary; userId: n
             );
           })
         )}
-        <div ref={bottomRef} className="chat-bottom" />
+        <div className="chat-bottom" />
       </div>
 
       {typingLabel && (
@@ -534,12 +588,26 @@ function MessageAttachment({ message }: { message: Message }) {
   if (fileType === 'image') {
     return (
       <a className="msg__image-link" href={src} target="_blank" rel="noreferrer" title="Открыть изображение">
-        <img className="msg__image" src={src} alt={fileName || 'Изображение'} loading="lazy" />
+        <img
+          className="msg__image"
+          src={src}
+          alt={fileName || 'Изображение'}
+          loading="lazy"
+          onLoad={() => window.dispatchEvent(new Event('povod:chat-media-loaded'))}
+        />
       </a>
     );
   }
   if (fileType === 'video') {
-    return <video className="msg__video" src={src} controls preload="metadata" />;
+    return (
+      <video
+        className="msg__video"
+        src={src}
+        controls
+        preload="metadata"
+        onLoadedMetadata={() => window.dispatchEvent(new Event('povod:chat-media-loaded'))}
+      />
+    );
   }
   if (fileType === 'audio') {
     return <AudioPlayer src={src} seed={fileName || fileUrl} />;

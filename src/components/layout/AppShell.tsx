@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
-import { Link, NavLink, Outlet } from 'react-router-dom';
+import { useEffect, useRef } from 'react';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { CalendarDays, Home, LogOut, MessageCircle, Moon, Sun, UserRound, Users, type LucideIcon } from 'lucide-react';
 import Avatar from '../Avatar';
 import { Logo } from '../Logo';
@@ -34,6 +34,8 @@ export default function AppShell() {
   useRealtime();
 
   const dispatch = useAppDispatch();
+  const location = useLocation();
+  const mainRef = useRef<HTMLDivElement>(null);
   const user = useAppSelector((state) => state.auth.user);
   const unread = useAppSelector(selectUnreadTotal);
   const pendingRequests = useAppSelector(selectPendingRequestsCount);
@@ -79,6 +81,11 @@ export default function AppShell() {
       document.title = baseTitle;
     };
   }, [unread]);
+
+  // При переходе между страницами прокручиваем внутренний контейнер к началу
+  useEffect(() => {
+    mainRef.current?.scrollTo({ top: 0, left: 0 });
+  }, [location.pathname]);
 
   if (!user) return null;
 
@@ -140,7 +147,7 @@ export default function AppShell() {
         </div>
       </aside>
 
-      <div className="app__main">
+      <div className="app__main" ref={mainRef}>
         <header className="mobile-top">
           <Logo variant="dark" />
           <div className="mobile-top__actions">

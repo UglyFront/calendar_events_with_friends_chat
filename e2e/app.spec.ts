@@ -227,6 +227,41 @@ test.describe('Повод — основные сценарии', () => {
     await expect(anyaPage.locator('.msg__audio')).toBeVisible({ timeout: 15_000 });
     await expect(borisPage.locator('.msg__audio')).toBeVisible({ timeout: 15_000 });
 
+    // Drag&drop файла в чат: оверлей → загрузка (файл шифруется на сервере) → изображение у обоих
+    const tinyPngBase64 =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    await anyaPage.evaluate(
+      ({ b64, name }) => {
+        const binary = atob(b64);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+        const dt = new DataTransfer();
+        dt.items.add(new File([bytes], name, { type: 'image/png' }));
+        (window as unknown as { __povodDt?: DataTransfer }).__povodDt = dt;
+        const target = document.querySelector('.chat-conversation') as HTMLElement;
+        target.dispatchEvent(new DragEvent('dragenter', { bubbles: true, cancelable: true, dataTransfer: dt }));
+        target.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt }));
+      },
+      { b64: tinyPngBase64, name: 'drop.png' },
+    );
+    await expect(anyaPage.locator('.chat-dropzone')).toBeVisible();
+    await expect(anyaPage.locator('.chat-dropzone')).toContainText('Отпустите, чтобы отправить файл');
+    await anyaPage.evaluate(() => {
+      const dt = (window as unknown as { __povodDt?: DataTransfer }).__povodDt;
+      delete (window as unknown as { __povodDt?: DataTransfer }).__povodDt;
+      const target = document.querySelector('.chat-conversation') as HTMLElement;
+      target.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    });
+    await expect(anyaPage.locator('.chat-dropzone')).toHaveCount(0);
+    const droppedImageAnya = anyaPage.locator('.msg__image').last();
+    const droppedImageBoris = borisPage.locator('.msg__image').last();
+    await expect(droppedImageAnya).toBeVisible({ timeout: 15_000 });
+    await expect(droppedImageBoris).toBeVisible({ timeout: 15_000 });
+    await expect(droppedImageAnya).toHaveAttribute('src', /^blob:/);
+    await expect
+      .poll(() => droppedImageAnya.evaluate((img: HTMLImageElement) => img.naturalWidth))
+      .toBeGreaterThan(0);
+
     // Непрочитанных у Ани больше нет
     await expect(anyaPage.locator('.chat-item__unread')).toHaveCount(0);
 

@@ -1,10 +1,13 @@
 import {
   Fragment,
+  forwardRef,
   useEffect,
+  useImperativeHandle,
   useRef,
   useState,
   type CSSProperties,
   type ChangeEvent,
+  type DragEvent as ReactDragEvent,
   type KeyboardEvent,
 } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -19,6 +22,7 @@ import {
   RefreshCw,
   Send,
   Trash2,
+  Upload,
 } from 'lucide-react';
 import Avatar from '../components/Avatar';
 import AudioPlayer from '../components/AudioPlayer';
@@ -35,9 +39,15 @@ import { openCreateEvent, openEventView, pushToast } from '../store/uiSlice';
 import { contrastText } from '../lib/colors';
 import { formatChatTime, formatDateShort, formatMessageDay, formatTime, toISODate } from '../lib/date';
 import { MEMBER_FORMS, cx, messagePreview, plural } from '../lib/format';
+import { useAttachmentUrl } from '../lib/useAttachmentUrl';
 
 const EMPTY_MESSAGES: Message[] = [];
 const TYPING_TTL = 3500;
+
+function dragHasFiles(event: { dataTransfer: DataTransfer | null }): boolean {
+  const types = event.dataTransfer?.types;
+  return Boolean(types && Array.from(types).includes('Files'));
+}
 
 export default function ChatsPage() {
   const { chatId } = useParams<{ chatId?: string }>();
@@ -272,6 +282,9 @@ function ChatConversation({ summary, userId }: { summary: ChatSummary; userId: n
   const events = useAppSelector((state) => state.events.items);
   const bottomRef = useRef<HTMLDivElement>(null);
   const didInitialScroll = useRef(false);
+  const composerRef = useRef<ChatComposerHandle>(null);
+  const dragDepthRef = useRef(0);
+  const [dragActive, setDragActive] = useState(false);
 
   const friend = summary.friend;
   const event = summary.event;
@@ -312,8 +325,79 @@ function ChatConversation({ summary, userId }: { summary: ChatSummary; userId: n
         ? `${activeTypers.map((entry) => entry.name).join(', ')} печатают…`
         : '';
 
+  // Защита от случайного открытия файла браузером, если промахнуться мимо зоны чата,
+  // и сброс оверлея, если перетаскивание отменили (Esc / уход из окна).
+  useEffect(() => {
+    const prevent = (event: DragEvent) => {
+      if (dragHasFiles(event)) event.preventDefault();
+    };
+    const reset = () => {
+      dragDepthRef.current = 0;
+      setDragActive(false);
+    };
+    const onWindowDrop = (event: DragEvent) => {
+      if (!dragHasFiles(event)) return;
+      event.preventDefault();
+      reset();
+    };
+    window.addEventListener('dragover', prevent);
+    window.addEventListener('drop', onWindowDrop);
+    window.addEventListener('dragend', reset);
+    window.addEventListener('blur', reset);
+    return () => {
+      window.removeEventListener('dragover', prevent);
+      window.removeEventListener('drop', onWindowDrop);
+      window.removeEventListener('dragend', reset);
+      window.removeEventListener('blur', reset);
+    };
+  }, []);
+
+  const handleDragEnter = (event: ReactDragEvent<HTMLDivElement>) => {
+    if (!dragHasFiles(event)) return;
+    event.preventDefault();
+    dragDepthRef.current += 1;
+    setDragActive(true);
+  };
+
+  const handleDragOver = (event: ReactDragEvent<HTMLDivElement>) => {
+    if (!dragHasFiles(event)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+  };
+
+  const handleDragLeave = (event: ReactDragEvent<HTMLDivElement>) => {
+    if (!dragHasFiles(event)) return;
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) setDragActive(false);
+  };
+
+  const handleDrop = (event: ReactDragEvent<HTMLDivElement>) => {
+    if (!dragHasFiles(event)) return;
+    event.preventDefault();
+    dragDepthRef.current = 0;
+    setDragActive(false);
+    const files = Array.from(event.dataTransfer.files ?? []);
+    if (files.length > 0) composerRef.current?.addFiles(files);
+  };
+
   return (
-    <div className="chat-conversation">
+    <div
+      className={cx('chat-conversation', dragActive && 'is-dragover')}
+      onDragEnter={handleDragEnter}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+    >
+      {dragActive && (
+        <div className="chat-dropzone" role="status" aria-live="polite">
+          <span className="chat-dropzone__icon">
+            <Upload size={26} />
+          </span>
+          <strong>Отпустите, чтобы отправить файл</strong>
+          <span>Фото, видео, аудио или документ до 20 МБ</span>
+        </div>
+      )}
+
       <header className="chat-head">
         <button
           type="button"
@@ -425,7 +509,7 @@ function ChatConversation({ summary, userId }: { summary: ChatSummary; userId: n
         </div>
       )}
 
-      <ChatComposer chatId={summary.id} userId={userId} />
+      <ChatComposer ref={composerRef} chatId={summary.id} userId={userId} />
     </div>
   );
 }
@@ -435,25 +519,35 @@ function ChatConversation({ summary, userId }: { summary: ChatSummary; userId: n
    ============================================================ */
 function MessageAttachment({ message }: { message: Message }) {
   const { fileUrl, fileType, fileName } = message;
+  // Вложения чата отдаются только авторизованным участникам: грузим blob с Bearer-токеном
+  // и показываем через локальный object URL (legacy /static/... используются как есть).
+  const { src, loading, error } = useAttachmentUrl(fileUrl, fileType || undefined);
+
   if (!fileUrl) return null;
+  if (loading) {
+    return <span className="msg__attachment-state">Загрузка вложения…</span>;
+  }
+  if (error || !src) {
+    return <span className="msg__attachment-state msg__attachment-state--error">Не удалось загрузить вложение</span>;
+  }
 
   if (fileType === 'image') {
     return (
-      <a className="msg__image-link" href={fileUrl} target="_blank" rel="noreferrer" title="Открыть изображение">
-        <img className="msg__image" src={fileUrl} alt={fileName || 'Изображение'} loading="lazy" />
+      <a className="msg__image-link" href={src} target="_blank" rel="noreferrer" title="Открыть изображение">
+        <img className="msg__image" src={src} alt={fileName || 'Изображение'} loading="lazy" />
       </a>
     );
   }
   if (fileType === 'video') {
-    return <video className="msg__video" src={fileUrl} controls preload="metadata" />;
+    return <video className="msg__video" src={src} controls preload="metadata" />;
   }
   if (fileType === 'audio') {
-    return <AudioPlayer src={fileUrl} seed={fileName || fileUrl} />;
+    return <AudioPlayer src={src} seed={fileName || fileUrl} />;
   }
   return (
     <a
       className="msg__file"
-      href={fileUrl}
+      href={src}
       target="_blank"
       rel="noreferrer"
       download={fileName || undefined}
@@ -516,7 +610,12 @@ function pickVoiceMimeType(): string | undefined {
   return candidates.find((type) => MediaRecorder.isTypeSupported(type));
 }
 
-function ChatComposer({ chatId, userId }: { chatId: string; userId: number }) {
+interface ChatComposerHandle {
+  addFiles: (files: File[]) => void;
+}
+
+const ChatComposer = forwardRef<ChatComposerHandle, { chatId: string; userId: number }>(
+  function ChatComposer({ chatId, userId }, ref) {
   const dispatch = useAppDispatch();
   const [text, setText] = useState('');
   const [uploading, setUploading] = useState(false);
@@ -528,6 +627,7 @@ function ChatComposer({ chatId, userId }: { chatId: string; userId: number }) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const lastTypingRef = useRef(0);
   const mountedRef = useRef(true);
+  const uploadingRef = useRef(false);
 
   // Запись голосового через MediaRecorder
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -621,6 +721,8 @@ function ChatComposer({ chatId, userId }: { chatId: string; userId: number }) {
 
   /** Загружает файл на сервер и отправляет сообщение с вложением (WS, при недоступности — REST). */
   const uploadAndSend = async (file: File, textValue: string) => {
+    if (uploadingRef.current || recording) return;
+    uploadingRef.current = true;
     setUploading(true);
     try {
       const { attachment } = await chatsApi.upload(chatId, file);
@@ -647,13 +749,14 @@ function ChatComposer({ chatId, userId }: { chatId: string; userId: number }) {
         );
       }
     } finally {
+      uploadingRef.current = false;
       if (mountedRef.current) setUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
 
   const handleFile = async (file: File) => {
-    if (uploading || recording) return;
+    if (uploadingRef.current || uploading || recording) return;
     if (file.size > MAX_FILE_SIZE) {
       if (fileInputRef.current) fileInputRef.current.value = '';
       dispatch(pushToast('error', 'Файл больше 20 МБ — выберите файл поменьше'));
@@ -661,6 +764,34 @@ function ChatComposer({ chatId, userId }: { chatId: string; userId: number }) {
     }
     await uploadAndSend(file, text.trim());
   };
+
+  /**
+   * Принимает файлы, перетащенные в чат (drag&drop). Несколько файлов отправляются
+   * последовательно; подпись из поля ввода прикрепляется к первому файлу.
+   */
+  const addDroppedFiles = async (files: File[]) => {
+    if (!files.length || recording) return;
+    let caption = text.trim();
+    for (const file of files) {
+      if (!mountedRef.current) break;
+      if (file.size > MAX_FILE_SIZE) {
+        dispatch(pushToast('error', `«${file.name}» больше 20 МБ — файл пропущен`));
+        continue;
+      }
+      if (uploadingRef.current) {
+        dispatch(pushToast('info', 'Дождитесь окончания текущей загрузки'));
+        break;
+      }
+      await uploadAndSend(file, caption);
+      caption = '';
+    }
+  };
+
+  useImperativeHandle(ref, () => ({
+    addFiles: (files: File[]) => {
+      void addDroppedFiles(files);
+    },
+  }));
 
   const startRecording = async () => {
     if (recording || uploading || sending || startingRef.current) return;
@@ -907,4 +1038,5 @@ function ChatComposer({ chatId, userId }: { chatId: string; userId: number }) {
       )}
     </div>
   );
-}
+  },
+);

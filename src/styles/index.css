@@ -1,0 +1,11 @@
+@import './base.css';
+@import './layout.css';
+@import './components.css';
+@import './auth.css';
+@import './home.css';
+@import './calendar.css';
+@import './event-modal.css';
+@import './friends.css';
+@import './chats.css';
+@import './profile.css';
+@import './theme-dark.css';

@@ -1,46 +1,125 @@
-# Getting Started with Create React App
+# Повод — клиент
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+Веб-интерфейс «Повода» — общего календаря встреч с друзьями и чатами.
+Полностью переписанный и переосмысленный клиент старого CRA-приложения 2022 года.
 
-## Available Scripts
+## Скриншоты
 
-In the project directory, you can run:
+| Светлая тема | Тёмная тема |
+| --- | --- |
+| ![Главная](docs/screenshots/home-light.png) | ![Главная — тёмная](docs/screenshots/home-dark.png) |
+| ![Календарь](docs/screenshots/calendar-light.png) | ![Календарь — тёмная](docs/screenshots/calendar-dark.png) |
+| ![Чат](docs/screenshots/chat-light.png) | ![Чат — тёмная](docs/screenshots/chat-dark.png) |
 
-### `npm start`
+Мобильная версия: [главная](docs/screenshots/mobile-home.png) · [календарь](docs/screenshots/mobile-calendar.png) · [чат](docs/screenshots/mobile-chat.png) · [вход](docs/screenshots/auth-dark.png)
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in the browser.
+## Стек
 
-The page will reload if you make edits.\
-You will also see any lint errors in the console.
+- **Vite 6 + React 18 + TypeScript 5.9** — сборка и строгая типизация
+- **Redux Toolkit 2** — состояние: авторизация, календарь, события, друзья, чаты, UI/тема
+- **React Router 6** — маршрутизация
+- **lucide-react** — иконки
+- **@fontsource-variable** — локальные шрифты Unbounded (заголовки) и Onest (текст), без внешних CDN
+- **Собственная дизайн-система на CSS-переменных** — без тяжёлых UI-библиотек; светлая и тёмная темы
+- **Нативный WebSocket** — сообщения, «печатает…», онлайн-присутствие, heartbeat и автопереподключение
+- **Vitest** — юнит-тесты (33), **Playwright** — e2e-сценарии в реальном браузере (6)
 
-### `npm test`
+## Быстрый старт
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+Нужен запущенный сервер из соседней папки [`../server`](../server) на порту `6600`.
 
-### `npm run build`
+```bash
+npm install
+npm run dev          # http://localhost:5173
+```
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+Vite проксирует `/api`, `/static` и `/ws` на `http://localhost:6600`, поэтому в коде используются только относительные пути — никаких переменных окружения и CORS-танцев.
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+### Скрипты
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+| Команда | Что делает |
+| --- | --- |
+| `npm run dev` | Dev-сервер с HMR на `http://localhost:5173` |
+| `npm run build` | Проверка типов + production-сборка в `dist/` |
+| `npm run preview` | Локальный просмотр production-сборки |
+| `npm run typecheck` | `tsc --noEmit` |
+| `npm test` | Vitest (33 теста) |
+| `npm run test:e2e` | Playwright (6 сценариев; нужны запущенные сервер и клиент) |
 
-### `npm run eject`
+Для e2e локально можно указать свой Chromium: `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=...`; в CI достаточно `npx playwright install chromium`.
 
-**Note: this is a one-way operation. Once you `eject`, you can’t go back!**
+## Возможности
 
-If you aren’t satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
+- **Вход и регистрация** — валидация, показ пароля, понятные ошибки API, промо-блок.
+- **Главная** — ближайший повод (hero), приглашения с быстрым ответом «Пойду / Не смогу», «Скоро», мини-календарь, друзья, статистика.
+- **Календарь** — месячная сетка на оригинальном модуле автора, панель выбранного дня, создание/просмотр/редактирование/удаление событий, приглашение друзей, выбор цвета, RSVP, поповер выбора месяца и года. Прошедшие даты заблокированы для планирования (но прошедшие события можно открыть).
+- **Друзья** — список с онлайном, входящие/исходящие заявки, поиск людей по имени или логину, удаление, переход в личный чат.
+- **Чаты** — личные и события, непрочитанные, превью последнего сообщения, вложения (изображения, видео, аудио, файлы), **голосовые сообщения** с записью через `MediaRecorder` (таймер, отмена, лимит 2 минуты) и **кастомным аудиоплеером** (play/pause, волна с перемоткой кликом и клавиатурой, таймер), «печатает…», онлайн-статусы, автоскролл, fallback на REST при недоступном WebSocket.
+- **Профиль** — аватар, имя, статус, статистика, выбор темы, выход.
+- **Тёмная тема** — по умолчанию следует системной (`prefers-color-scheme`, live-переключение), ручной выбор запоминается; переключатель в сайдбаре, мобильной шапке, на экране входа и в профиле.
+- **Уведомления** — тосты, счётчик непрочитанных в заголовке вкладки, тост о новом сообщении в неактивном чате.
+- **Надёжность** — ErrorBoundary, баннеры ошибок с кнопкой «Повторить», защита от устаревших ответов поллинга (revision-гард), слияние сообщений без дублей, фокус-трап и возврат фокуса в модалках.
 
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you’re on your own.
+## Страницы
 
-You don’t have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn’t feel obligated to use this feature. However we understand that this tool wouldn’t be useful if you couldn’t customize it when you are ready for it.
+| Маршрут | Страница |
+| --- | --- |
+| `/auth` | Вход и регистрация |
+| `/` | Главная |
+| `/calendar` | Календарь |
+| `/friends` | Друзья |
+| `/chats`, `/chats/:chatId` | Чаты |
+| `/profile` | Профиль |
 
-## Learn More
+## Архитектура
 
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
+```
+src/
+├── api/            # типы контракта, fetch-обёртка с JWT, эндпоинты
+├── components/     # UI-кит (Avatar, Modal, ConfirmDialog, Toasts, EmptyState, AudioPlayer, DataErrorBanner, ErrorBoundary…)
+│   ├── events/     # EventModal: создание/просмотр/редактирование события
+│   └── layout/     # AppShell: сайдбар, мобильная навигация, тема, синхронизация
+├── hooks/          # useRealtime — WebSocket ↔ Redux
+├── lib/            # чистые хелперы: даты, форматирование, цвета, события, адаптер календаря
+├── model/          # ОРИГИНАЛЬНЫЙ календарный модуль (createCalendar, months, dayOfTheWeek…)
+├── pages/          # страницы приложения
+├── realtime/       # RealtimeClient (WS, heartbeat, автопереподключение, requestId/ошибки отправки)
+├── store/          # Redux Toolkit слайсы и тханки (+ юнит-тесты)
+└── styles/         # дизайн-токены, стили по секциям, theme-dark.css
+e2e/                # Playwright-сценарии (регистрация, друзья, чаты, голосовые, события, тема, мобильные)
+```
 
-To learn React, check out the [React documentation](https://reactjs.org/).
+### Поток данных
+
+1. `api/http.ts` — тонкая обёртка над `fetch`: подставляет `Authorization: Bearer`, разбирает ошибки NestJS, при `401` разлогинивает (только для авторизованных запросов).
+2. Слайсы (`authSlice`, `eventsSlice`, `friendsSlice`, `chatsSlice`, `uiSlice`, `calendarSlice`) содержат `createAsyncThunk`-и и нормализуют ответы сервера. В `events/friends/chats` есть `revision`-гард: устаревший ответ поллинга не затирает свежие локальные изменения/WS-события.
+3. `AppShell` синхронизирует данные при входе, возврате на вкладку и раз в 30 секунд; `useRealtime` держит WebSocket и раскладывает входящие события по слайсам.
+4. Отправка сообщений идёт по WebSocket с `requestId`; при ошибке сервера текст возвращается в поле ввода, при недоступном сокете — автоматический REST-фолбэк. Вложения сначала загружаются на `POST /api/chats/:chatId/attachment`, затем отправляется сообщение с описанием файла.
+5. Тема: `uiSlice` хранит `themePreference` (`system | light | dark`) и вычисленную `theme`; `index.html` выставляет `data-theme` до загрузки React (без вспышки), `App` применяет тему и слушает `matchMedia('(prefers-color-scheme: dark)')`, пока выбран режим «как в системе».
+
+### Оригинальный календарный модуль — сохранён
+
+Логика календаря из версии 2022 года оставлена без изменений:
+
+- `src/model/calendar.ts` — `createCalendar`, `months`, `dayOfTheWeek`, `getSkip`, `getDayInMonth`, `getPrevMonthCalendar`, `getNextMonthCalendar` (сетка 42 ячейки, неделя с понедельника, високосный февраль);
+- `src/store/calendarSlice.ts` — редьюсеры `incrementYear`, `decrementYear`, `upRangeYear`, `downRangeYear`, `setYear`, `changeMonth`, `setMonth` (плюс добавлены только `selectDate` и сброс при выходе).
+
+Новый интерфейс лишь оборачивает эту логику: `lib/calendarAdapter.ts` переводит формат ячейки `'26/Dec/2026'` в ISO-дату событий, `CalendarPicker` использует те же экшены для выбора месяца/года, а `CalendarPage` раскладывает 42 ячейки на 6 строк для доступной `role="grid"` (CSS `display: contents`). Поведение зафиксировано тестами `src/model/calendar.test.ts`, `src/store/calendarSlice.test.ts` и e2e-сценарием.
+
+## Дизайн-система
+
+- **Настроение**: тёплая «бумажная» подложка, чернильные акценты, крупная типографика Unbounded, офсетные тени и скруглённые карточки; тёмный сайдбар с оранжевым активным пунктом.
+- **Токены** — `src/styles/base.css` (цвета, радиусы, тени, шрифты, кнопки, поля, чипы, аватары, спиннеры, панели) и `src/styles/theme-dark.css` (тёмная тема: токены + точечные переопределения).
+- **Адаптивность**: до 960 px сайдбар заменяется нижней навигацией и верхней панелью; модалки превращаются в bottom-sheet; календарь на телефоне показывает события точками; чат на мобильном занимает экран над нижней навигацией, композер всегда виден.
+- **Доступность**: семантические кнопки и подписи, `aria-label`/`aria-selected`/`aria-modal`, `role="grid"`/`row`/`gridcell`, закрытие модалок по Esc (стек модалок), focus trap и возврат фокуса, видимый фокус, поддержка `prefers-reduced-motion`.
+- **Контраст** проверен по токенам: `contrastText` выбирает тёмный текст для ярких цветов событий, приглушённые оттенки затемнены до AA.
+- **Тосты** — собственный лёгкий компонент с авто-скрытием; ошибки объявляются `role="alert"`.
+
+## Сборка и деплой
+
+```bash
+npm run build        # dist/
+npm run preview      # проверить локально
+```
+
+Production-сборка — статические файлы (`dist/`). Вместе с Docker-образом клиента (nginx, см. `Dockerfile` и `nginx.conf`) и `docker-compose.yml` из корня воркспейса поднимается связка «nginx → NestJS + PostgreSQL».

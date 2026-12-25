@@ -14,9 +14,11 @@ import {
 } from 'lucide-react';
 import Avatar from '../Avatar';
 import ConfirmDialog from '../ConfirmDialog';
+import DatePickerField from '../fields/DatePickerField';
 import Modal from '../Modal';
 import Spinner from '../Spinner';
 import { RsvpChip } from '../StatusChip';
+import TimePickerField from '../fields/TimePickerField';
 import { getErrorMessage } from '../../api/http';
 import type { EventInput, EventItem } from '../../api/types';
 import { useAppDispatch, useAppSelector } from '../../store/hooks';
@@ -280,6 +282,14 @@ interface EventFormProps {
 
 type FormErrors = Partial<Record<'name' | 'description' | 'date' | 'startTime' | 'endTime', string>>;
 
+/** Предлагает время окончания на час позже начала (не выходя за 23:59). */
+function suggestEndTime(startTime: string): string {
+  const start = timeToMinutes(startTime);
+  if (start === null) return startTime;
+  const end = Math.min(start + 60, 23 * 60 + 59);
+  return `${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}`;
+}
+
 function EventForm({ mode, event, presetDate }: EventFormProps) {
   const dispatch = useAppDispatch();
   const user = useAppSelector((state) => state.auth.user);
@@ -327,7 +337,9 @@ function EventForm({ mode, event, presetDate }: EventFormProps) {
     else if (trimmed.length > 80) next.name = 'Название — не больше 80 символов';
 
     if (!isValidISODate(date)) next.date = 'Укажите дату события';
-    else if (mode === 'create' && date < todayISO()) next.date = 'Нельзя создать событие в прошлом';
+    else if (date < todayISO() && !(mode === 'edit' && event && date === event.date)) {
+      next.date = 'Нельзя выбрать прошедшую дату';
+    }
 
     const start = timeToMinutes(startTime);
     const end = timeToMinutes(endTime);
@@ -474,17 +486,19 @@ function EventForm({ mode, event, presetDate }: EventFormProps) {
             <label className="field__label" htmlFor="event-date">
               Дата
             </label>
-            <input
+            <DatePickerField
               id="event-date"
-              className={cx('input', errors.date && 'input--error')}
-              type="date"
-              min={mode === 'create' ? todayISO() : undefined}
               value={date}
-              onChange={(changeEvent) => {
-                setDate(changeEvent.target.value);
+              min={
+                mode === 'edit' && event && event.date < todayISO() && date === event.date
+                  ? event.date
+                  : todayISO()
+              }
+              error={Boolean(errors.date)}
+              onChange={(nextDate) => {
+                setDate(nextDate);
                 clearError('date');
               }}
-              aria-invalid={Boolean(errors.date)}
             />
             {errors.date && <span className="field__error">{errors.date}</span>}
           </div>
@@ -492,17 +506,21 @@ function EventForm({ mode, event, presetDate }: EventFormProps) {
             <label className="field__label" htmlFor="event-start">
               Начало
             </label>
-            <input
+            <TimePickerField
               id="event-start"
-              className={cx('input', errors.startTime && 'input--error')}
-              type="time"
               value={startTime}
-              onChange={(changeEvent) => {
-                setStartTime(changeEvent.target.value);
+              error={Boolean(errors.startTime)}
+              onChange={(nextStart) => {
+                setStartTime(nextStart);
                 clearError('startTime');
                 clearError('endTime');
+                // Если окончание оказалось раньше нового начала — мягко переносим его на час вперёд
+                const startMinutes = timeToMinutes(nextStart);
+                const endMinutes = timeToMinutes(endTime);
+                if (startMinutes !== null && endMinutes !== null && endMinutes <= startMinutes) {
+                  setEndTime(suggestEndTime(nextStart));
+                }
               }}
-              aria-invalid={Boolean(errors.startTime)}
             />
             {errors.startTime && <span className="field__error">{errors.startTime}</span>}
           </div>
@@ -510,16 +528,15 @@ function EventForm({ mode, event, presetDate }: EventFormProps) {
             <label className="field__label" htmlFor="event-end">
               Окончание
             </label>
-            <input
+            <TimePickerField
               id="event-end"
-              className={cx('input', errors.endTime && 'input--error')}
-              type="time"
               value={endTime}
-              onChange={(changeEvent) => {
-                setEndTime(changeEvent.target.value);
+              align="end"
+              error={Boolean(errors.endTime)}
+              onChange={(nextEnd) => {
+                setEndTime(nextEnd);
                 clearError('endTime');
               }}
-              aria-invalid={Boolean(errors.endTime)}
             />
             {errors.endTime && <span className="field__error">{errors.endTime}</span>}
           </div>

@@ -1,4 +1,4 @@
-﻿import { expect, test, type Browser, type Page } from '@playwright/test';
+﻿import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
 
 const PASSWORD = 'secret123';
 
@@ -46,6 +46,54 @@ function tomorrowISO(): string {
   const date = new Date();
   date.setDate(date.getDate() + 1);
   return toISODate(date);
+}
+
+const MONTH_NAMES = [
+  'Январь',
+  'Февраль',
+  'Март',
+  'Апрель',
+  'Май',
+  'Июнь',
+  'Июль',
+  'Август',
+  'Сентябрь',
+  'Октябрь',
+  'Ноябрь',
+  'Декабрь',
+];
+
+/** Выбор даты в кастомном поповере-календаре: навигация по месяцам + клик по дню. */
+async function pickDate(dialog: Locator, iso: string): Promise<void> {
+  const [year, month] = iso.split('-').map(Number);
+  const targetIndex = year * 12 + (month - 1);
+  await dialog.getByLabel('Дата').click();
+  const pop = dialog.page().locator('.picker-pop--date');
+  await expect(pop).toBeVisible();
+
+  for (let step = 0; step < 36; step += 1) {
+    const title = ((await pop.locator('.picker-head__title').textContent()) ?? '').trim();
+    const [monthName, yearText] = title.split(' ');
+    const currentIndex = Number(yearText) * 12 + MONTH_NAMES.indexOf(monthName);
+    if (currentIndex === targetIndex) break;
+    await pop
+      .getByRole('button', { name: currentIndex < targetIndex ? 'Следующий месяц' : 'Предыдущий месяц' })
+      .click();
+  }
+
+  await pop.locator(`button[data-iso="${iso}"]`).click();
+  await expect(pop).toHaveCount(0);
+}
+
+/** Выбор времени в кастомном поповере: час + минута (минута подтверждает и закрывает). */
+async function pickTime(dialog: Locator, label: string, time: string): Promise<void> {
+  const [hours, minutes] = time.split(':');
+  await dialog.getByLabel(label, { exact: true }).click();
+  const pop = dialog.page().locator('.picker-pop--time');
+  await expect(pop).toBeVisible();
+  await pop.locator(`button[data-hour="${hours}"]`).click();
+  await pop.locator(`button[data-minute="${minutes}"]`).click();
+  await expect(pop).toHaveCount(0);
 }
 
 test.describe('Повод — основные сценарии', () => {
@@ -221,9 +269,18 @@ test.describe('Повод — основные сценарии', () => {
     const date = tomorrowISO();
     await form.getByLabel('Название').fill(eventName);
     await form.getByLabel('Описание').fill('Собираемся в любимом кафе, обсуждаем планы на выходные.');
-    await form.getByLabel('Дата').fill(date);
-    await form.getByLabel('Начало', { exact: true }).fill('19:00');
-    await form.getByLabel('Окончание', { exact: true }).fill('21:00');
+
+    // Esc внутри поповера выбора даты закрывает только поповер, модалка остаётся открытой
+    await form.getByLabel('Дата').click();
+    await expect(anyaPage.locator('.picker-pop--date')).toBeVisible();
+    await anyaPage.keyboard.press('Escape');
+    await expect(anyaPage.locator('.picker-pop--date')).toHaveCount(0);
+    await expect(form).toBeVisible();
+
+    await pickDate(form, date);
+    await pickTime(form, 'Начало', '19:00');
+    await pickTime(form, 'Окончание', '21:00');
+    await expect(form.getByLabel('Дата')).not.toContainText('Выберите дату');
     await form.getByRole('button', { name: new RegExp(boris.name) }).click();
     await form.getByRole('button', { name: 'Создать событие' }).click();
 
@@ -239,8 +296,8 @@ test.describe('Повод — основные сценарии', () => {
     await anyaPage.getByRole('button', { name: 'Добавить событие' }).click();
     const invalidForm = anyaPage.getByRole('dialog');
     await invalidForm.getByLabel('Название').fill('Некорректное событие');
-    await invalidForm.getByLabel('Начало', { exact: true }).fill('20:00');
-    await invalidForm.getByLabel('Окончание', { exact: true }).fill('19:00');
+    await pickTime(invalidForm, 'Начало', '20:00');
+    await pickTime(invalidForm, 'Окончание', '19:00');
     await invalidForm.getByRole('button', { name: 'Создать событие' }).click();
     await expect(invalidForm.getByText('Окончание должно быть позже начала')).toBeVisible();
     await invalidForm.getByRole('button', { name: 'Отмена' }).click();

@@ -226,7 +226,7 @@
 
 .event-form__row {
   display: grid;
-  grid-template-columns: 1.25fr 1fr 1fr;
+  grid-template-columns: 1.5fr 1fr 1fr;
   gap: 10px;
 }
 

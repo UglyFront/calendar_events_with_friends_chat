@@ -7,6 +7,7 @@ import {
   formatDuration,
   formatMonthYear,
   formatRelativeDay,
+  getMonthCells,
   isValidISODate,
   parseISODate,
   timeToMinutes,
@@ -60,6 +61,22 @@ describe('date helpers', () => {
     expect(timeToMinutes('25:00')).toBeNull();
     expect(formatDuration('19:00', '21:30')).toBe('2 ч 30 мин');
     expect(formatDuration('19:00', '20:00')).toBe('1 ч');
+  });
+
+  it('getMonthCells строит 42 ячейки с понедельника (для поповера выбора даты)', () => {
+    const cells = getMonthCells(2026, 11); // декабрь 2026: 1-е число — вторник
+    expect(cells).toHaveLength(42);
+    expect(cells[0].iso).toBe('2026-11-30');
+    expect(cells[0].inMonth).toBe(false);
+    expect(cells[1].iso).toBe('2026-12-01');
+    expect(cells[1].inMonth).toBe(true);
+    expect(cells.filter((cell) => cell.inMonth)).toHaveLength(31);
+    // каждая строка из 7 дней начинается с понедельника
+    for (let row = 0; row < 6; row += 1) {
+      expect(weekdayIndex(parseISODate(cells[row * 7].iso))).toBe(0);
+    }
+    // високосный февраль
+    expect(getMonthCells(2024, 1).filter((cell) => cell.inMonth)).toHaveLength(29);
   });
 });
 

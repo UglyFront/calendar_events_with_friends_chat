@@ -80,7 +80,36 @@ export function weekdayIndex(date: Date): number {
   return (date.getDay() + 6) % 7;
 }
 
-/** Сетка месяца строится оригинальной функцией createCalendar из model/calendar.ts. */
+/** Сетка месяца на 42 ячейки (6 недель, неделя с понедельника) для поповера выбора даты. */
+export interface MonthCell {
+  iso: string;
+  day: number;
+  inMonth: boolean;
+  isToday: boolean;
+  isWeekend: boolean;
+}
+
+export function getMonthCells(year: number, month: number): MonthCell[] {
+  const first = new Date(year, month, 1);
+  const offset = weekdayIndex(first);
+  const today = todayISO();
+  const cells: MonthCell[] = [];
+
+  for (let i = 0; i < 42; i += 1) {
+    const date = new Date(year, month, 1 - offset + i);
+    const iso = toISODate(date);
+    cells.push({
+      iso,
+      day: date.getDate(),
+      inMonth: date.getMonth() === month && date.getFullYear() === year,
+      isToday: iso === today,
+      isWeekend: weekdayIndex(date) >= 5,
+    });
+  }
+
+  return cells;
+}
+
 export function formatMonthYear(year: number, month: number): string {
   return `${MONTHS_NOM[month]} ${year}`;
 }

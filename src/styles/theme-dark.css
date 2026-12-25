@@ -690,3 +690,57 @@
   background: #332c25;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
 }
+
+/* ============ Кастомные пикеры даты и времени ============ */
+:root[data-theme='dark'] .picker-trigger {
+  background: #211d18;
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+:root[data-theme='dark'] .picker-trigger:hover {
+  border-color: #51493d;
+}
+
+:root[data-theme='dark'] .picker-trigger:focus-visible,
+:root[data-theme='dark'] .picker-trigger.is-open {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 4px rgba(162, 159, 255, 0.2);
+}
+
+:root[data-theme='dark'] .picker-trigger--error,
+:root[data-theme='dark'] .picker-trigger--error.is-open,
+:root[data-theme='dark'] .picker-trigger--error:focus-visible {
+  border-color: var(--red);
+}
+
+:root[data-theme='dark'] .picker-pop {
+  background: var(--surface);
+  box-shadow: 5px 5px 0 rgba(0, 0, 0, 0.5);
+}
+
+:root[data-theme='dark'] .picker-nav {
+  background: var(--surface-2);
+  border-color: var(--line);
+}
+
+:root[data-theme='dark'] .picker-nav:hover:not(:disabled) {
+  background: #302a23;
+}
+
+:root[data-theme='dark'] .picker-day.is-selected,
+:root[data-theme='dark'] .picker-time-option.is-active {
+  color: #1c1610;
+}
+
+:root[data-theme='dark'] .picker-foot__btn:hover:not(:disabled) {
+  background: #302a23;
+}
+
+:root[data-theme='dark'] .picker-time-col__list {
+  background: #211d18;
+}
+
+:root[data-theme='dark'] .picker-time-option:hover {
+  background: #2e2822;
+}

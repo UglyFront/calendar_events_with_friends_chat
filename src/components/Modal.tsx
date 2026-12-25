@@ -80,24 +80,31 @@ export default function Modal({
       }
 
       if (event.key === 'Tab' && dialog) {
-        const nodes = Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-          (element) => element.offsetParent !== null || element === document.activeElement,
+        const active = document.activeElement as HTMLElement | null;
+        // Поповер кастомного поля живёт в портале в document.body — замыкаем Tab внутри него,
+        // пока он открыт, чтобы фокус не «улетал» из поповера в модалку
+        const activePopover = active?.closest<HTMLElement>('[data-modal-popover="true"]');
+        const scope = activePopover ?? dialog;
+        const nodes = Array.from(scope.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+          // tabIndex >= 0: отсекаем roving-tabindex элементы (например, дни/часы с tabindex="-1")
+          (element) => element.tabIndex >= 0 && (element.offsetParent !== null || element === document.activeElement),
         );
         if (nodes.length === 0) {
-          event.preventDefault();
-          dialog.focus({ preventScroll: true });
+          if (!activePopover) {
+            event.preventDefault();
+            dialog.focus({ preventScroll: true });
+          }
           return;
         }
         const first = nodes[0];
         const last = nodes[nodes.length - 1];
-        const active = document.activeElement;
 
         if (event.shiftKey) {
-          if (active === first || !dialog.contains(active)) {
+          if (active === first || !scope.contains(active)) {
             event.preventDefault();
             last.focus();
           }
-        } else if (active === last || !dialog.contains(active)) {
+        } else if (active === last || !scope.contains(active)) {
           event.preventDefault();
           first.focus();
         }

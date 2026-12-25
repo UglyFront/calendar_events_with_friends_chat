@@ -379,3 +379,23 @@
     width: 100%;
   }
 }
+
+.friends-filter__clear {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface-2);
+  color: var(--muted);
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.friends-filter__clear:hover {
+  background: var(--paper-deep);
+  color: var(--ink);
+}

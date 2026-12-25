@@ -251,12 +251,23 @@ export default function FriendsPage() {
                 <label className="friends-filter">
                   <Search size={16} />
                   <input
-                    type="search"
+                    type="text"
+                    inputMode="search"
                     placeholder="Поиск по друзьям"
                     value={friendFilter}
                     onChange={(event) => setFriendFilter(event.target.value)}
                     aria-label="Поиск по друзьям"
                   />
+                  {friendFilter && (
+                    <button
+                      type="button"
+                      className="friends-filter__clear"
+                      onClick={() => setFriendFilter('')}
+                      aria-label="Очистить поиск по друзьям"
+                    >
+                      <X size={13} />
+                    </button>
+                  )}
                 </label>
               )}
             </div>
@@ -422,19 +433,30 @@ export default function FriendsPage() {
             <div className="panel__head">
               <h2 className="panel__title">Найти друзей</h2>
             </div>
-            <div className="input-wrap find-panel__search">
+            <div className={cx('input-wrap', 'find-panel__search', query && 'input-wrap--action')}>
               <span className="input-wrap__icon">
                 {searching ? <Spinner className="spinner--sm" /> : <Search size={18} />}
               </span>
               <input
                 className="input"
-                type="search"
+                type="text"
+                inputMode="search"
                 placeholder="Имя или логин"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 aria-label="Поиск пользователей"
                 autoComplete="off"
               />
+              {query && (
+                <button
+                  type="button"
+                  className="input-wrap__action"
+                  onClick={() => setQuery('')}
+                  aria-label="Очистить поиск пользователей"
+                >
+                  <X size={16} />
+                </button>
+              )}
             </div>
 
             {searchError ? (
